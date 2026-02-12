@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="親戚計算機">
+  <meta name="theme-color" content="#f97316">
+  <title>親戚稱呼計算機 | Family Relationship Calculator</title>
+  <link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>👨‍👩‍👧‍👦</text></svg>">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @keyframes float {
+      0%, 100% { transform: translateY(0) rotate(0deg); }
+      25% { transform: translateY(-20px) rotate(5deg); }
+      50% { transform: translateY(-10px) rotate(-5deg); }
+      75% { transform: translateY(-25px) rotate(3deg); }
+    }
+    @keyframes confetti {
+      0% { transform: translateY(-10px) rotate(0deg); opacity: 1; }
+      100% { transform: translateY(100vh) rotate(720deg); opacity: 0; }
+    }
+    @keyframes bounce-slow {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-10px); }
+    }
+    .animate-float { animation: float 20s ease-in-out infinite; }
+    .animate-confetti { animation: confetti 2s ease-out forwards; }
+    .animate-bounce-slow { animation: bounce-slow 2s ease-in-out infinite; }
+    
+    /* Hide scrollbar */
+    body { overflow-x: hidden; }
+    ::-webkit-scrollbar { display: none; }
+    body { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  
+  <script type="text/babel">
+const { useState, useCallback, useMemo } = React;
+
+const relationshipData = {
+  // === Core family ===
+  '父': { chinese: '爸爸', taiwanese: 'Pa-pa / A-pâ', english: 'Father', emoji: '👨' },
+  '母': { chinese: '媽媽', taiwanese: 'Ma-ma / A-bú', english: 'Mother', emoji: '👩' },
+  '兄': { chinese: '哥哥', taiwanese: 'Ko-ko / A-hiann', english: 'Elder Brother', emoji: '👦' },
+  '弟': { chinese: '弟弟', taiwanese: 'Tī-tī / Sió-tī', english: 'Younger Brother', emoji: '👦' },
+  '姊': { chinese: '姊姊', taiwanese: 'Tsí-tsí / A-tsí', english: 'Elder Sister', emoji: '👧' },
+  '妹': { chinese: '妹妹', taiwanese: 'Muē-muē / Sió-muē', english: 'Younger Sister', emoji: '👧' },
+  '配': { chinese: '配偶', taiwanese: 'Phè-ngóo', english: 'Spouse', emoji: '💑' },
+  '子': { chinese: '兒子', taiwanese: 'Kiánn / Hāu-senn', english: 'Son', emoji: '👦' },
+  '女': { chinese: '女兒', taiwanese: 'Tsa-bóo-kiánn', english: 'Daughter', emoji: '👧' },
+
+  // === Grandparents ===
+  '父父': { chinese: '爺爺', taiwanese: 'A-kong (內)', english: 'Paternal Grandfather', emoji: '👴' },
+  '父母': { chinese: '奶奶', taiwanese: 'A-má (內)', english: 'Paternal Grandmother', emoji: '👵' },
+  '母父': { chinese: '外公', taiwanese: 'Guā-kong', english: 'Maternal Grandfather', emoji: '👴' },
+  '母母': { chinese: '外婆', taiwanese: 'Guā-má', english: 'Maternal Grandmother', emoji: '👵' },
+
+  // === Great-grandparents ===
+  '父父父': { chinese: '曾祖父', taiwanese: 'Tsîng-tsóo-kong', english: 'Paternal Great-grandfather', emoji: '👴' },
+  '父父母': { chinese: '曾祖母', taiwanese: 'Tsîng-tsóo-má', english: 'Paternal Great-grandmother', emoji: '👵' },
+  '父母父': { chinese: '曾外祖父', taiwanese: 'Tsîng-guā-tsóo-kong', english: 'Father\'s Maternal Great-grandfather', emoji: '👴' },
+  '父母母': { chinese: '曾外祖母', taiwanese: 'Tsîng-guā-tsóo-má', english: 'Father\'s Maternal Great-grandmother', emoji: '👵' },
+  '母父父': { chinese: '外曾祖父', taiwanese: 'Guā-tsîng-tsóo-kong', english: 'Maternal Great-grandfather', emoji: '👴' },
+  '母父母': { chinese: '外曾祖母', taiwanese: 'Guā-tsîng-tsóo-má', english: 'Maternal Great-grandmother', emoji: '👵' },
+  '母母父': { chinese: '外曾外祖父', taiwanese: 'Guā-tsîng-guā-tsóo-kong', english: 'Mother\'s Maternal Great-grandfather', emoji: '👴' },
+  '母母母': { chinese: '外曾外祖母', taiwanese: 'Guā-tsîng-guā-tsóo-má', english: 'Mother\'s Maternal Great-grandmother', emoji: '👵' },
+
+  // === Great-great-grandparents ===
+  '父父父父': { chinese: '高祖父', taiwanese: 'Ko-tsóo-kong', english: 'Great-great-grandfather', emoji: '👴' },
+  '父父父母': { chinese: '高祖母', taiwanese: 'Ko-tsóo-má', english: 'Great-great-grandmother', emoji: '👵' },
+
+  // === Paternal Uncles and Aunts ===
+  '父兄': { chinese: '伯父', taiwanese: 'A-peh', english: 'Father\'s Elder Brother', emoji: '👨' },
+  '父兄配': { chinese: '伯母', taiwanese: 'A-ḿ / Peh-bú', english: 'Father\'s Elder Brother\'s Spouse', emoji: '👩' },
+  '父弟': { chinese: '叔叔', taiwanese: 'A-tsik', english: 'Father\'s Younger Brother', emoji: '👨' },
+  '父弟配': { chinese: '嬸嬸', taiwanese: 'A-tsím', english: 'Father\'s Younger Brother\'s Spouse', emoji: '👩' },
+  '父姊': { chinese: '姑姑', taiwanese: 'A-koo', english: 'Father\'s Elder Sister', emoji: '👩' },
+  '父妹': { chinese: '姑姑', taiwanese: 'A-koo', english: 'Father\'s Younger Sister', emoji: '👩' },
+  '父姊配': { chinese: '姑丈', taiwanese: 'Koo-tiūnn', english: 'Father\'s Elder Sister\'s Spouse', emoji: '👨' },
+  '父妹配': { chinese: '姑丈', taiwanese: 'Koo-tiūnn', english: 'Father\'s Younger Sister\'s Spouse', emoji: '👨' },
+
+  // === Maternal Uncles and Aunts ===
+  '母兄': { chinese: '舅舅', taiwanese: 'A-kū', english: 'Mother\'s Elder Brother', emoji: '👨' },
+  '母弟': { chinese: '舅舅', taiwanese: 'A-kū', english: 'Mother\'s Younger Brother', emoji: '👨' },
+  '母兄配': { chinese: '舅媽', taiwanese: 'Kū-ḿ', english: 'Mother\'s Elder Brother\'s Spouse', emoji: '👩' },
+  '母弟配': { chinese: '舅媽', taiwanese: 'Kū-ḿ', english: 'Mother\'s Younger Brother\'s Spouse', emoji: '👩' },
+  '母姊': { chinese: '阿姨', taiwanese: 'A-î', english: 'Mother\'s Elder Sister', emoji: '👩' },
+  '母妹': { chinese: '阿姨', taiwanese: 'A-î', english: 'Mother\'s Younger Sister', emoji: '👩' },
+  '母姊配': { chinese: '姨丈', taiwanese: 'Î-tiūnn', english: 'Mother\'s Elder Sister\'s Spouse', emoji: '👨' },
+  '母妹配': { chinese: '姨丈', taiwanese: 'Î-tiūnn', english: 'Mother\'s Younger Sister\'s Spouse', emoji: '👨' },
+
+  // === Grand Uncles and Aunts ===
+  '父父兄': { chinese: '伯公', taiwanese: 'Peh-kong', english: 'Grandfather\'s Elder Brother', emoji: '👴' },
+  '父父弟': { chinese: '叔公', taiwanese: 'Tsik-kong', english: 'Grandfather\'s Younger Brother', emoji: '👴' },
+  '父父姊': { chinese: '姑婆', taiwanese: 'Koo-pô', english: 'Grandfather\'s Elder Sister', emoji: '👵' },
+  '父父妹': { chinese: '姑婆', taiwanese: 'Koo-pô', english: 'Grandfather\'s Younger Sister', emoji: '👵' },
+  '父母兄': { chinese: '舅公', taiwanese: 'Kū-kong', english: 'Grandmother\'s Brother', emoji: '👴' },
+  '父母弟': { chinese: '舅公', taiwanese: 'Kū-kong', english: 'Grandmother\'s Brother', emoji: '👴' },
+  '父母姊': { chinese: '姨婆', taiwanese: 'Î-pô', english: 'Grandmother\'s Sister', emoji: '👵' },
+  '父母妹': { chinese: '姨婆', taiwanese: 'Î-pô', english: 'Grandmother\'s Sister', emoji: '👵' },
+  '母父兄': { chinese: '外伯公', taiwanese: 'Guā-peh-kong', english: 'Maternal Grandfather\'s Elder Brother', emoji: '👴' },
+  '母父弟': { chinese: '外叔公', taiwanese: 'Guā-tsik-kong', english: 'Maternal Grandfather\'s Younger Brother', emoji: '👴' },
+  '母父姊': { chinese: '外姑婆', taiwanese: 'Guā-koo-pô', english: 'Maternal Grandfather\'s Sister', emoji: '👵' },
+  '母父妹': { chinese: '外姑婆', taiwanese: 'Guā-koo-pô', english: 'Maternal Grandfather\'s Sister', emoji: '👵' },
+  '母母兄': { chinese: '外舅公', taiwanese: 'Guā-kū-kong', english: 'Maternal Grandmother\'s Brother', emoji: '👴' },
+  '母母弟': { chinese: '外舅公', taiwanese: 'Guā-kū-kong', english: 'Maternal Grandmother\'s Brother', emoji: '👴' },
+  '母母姊': { chinese: '外姨婆', taiwanese: 'Guā-î-pô', english: 'Maternal Grandmother\'s Sister', emoji: '👵' },
+  '母母妹': { chinese: '外姨婆', taiwanese: 'Guā-î-pô', english: 'Maternal Grandmother\'s Sister', emoji: '👵' },
+
+  // === Cousins ===
+  '父兄子': { chinese: '堂哥/堂弟', taiwanese: 'Tông-hiann / Tông-tī', english: 'Paternal Male Cousin', emoji: '👦' },
+  '父弟子': { chinese: '堂哥/堂弟', taiwanese: 'Tông-hiann / Tông-tī', english: 'Paternal Male Cousin', emoji: '👦' },
+  '父兄女': { chinese: '堂姊/堂妹', taiwanese: 'Tông-tsí / Tông-muē', english: 'Paternal Female Cousin', emoji: '👧' },
+  '父弟女': { chinese: '堂姊/堂妹', taiwanese: 'Tông-tsí / Tông-muē', english: 'Paternal Female Cousin', emoji: '👧' },
+  '父姊子': { chinese: '表哥/表弟', taiwanese: 'Piáu-hiann / Piáu-tī', english: 'Cousin (Father\'s Sister\'s Son)', emoji: '👦' },
+  '父妹子': { chinese: '表哥/表弟', taiwanese: 'Piáu-hiann / Piáu-tī', english: 'Cousin (Father\'s Sister\'s Son)', emoji: '👦' },
+  '父姊女': { chinese: '表姊/表妹', taiwanese: 'Piáu-tsí / Piáu-muē', english: 'Cousin (Father\'s Sister\'s Daughter)', emoji: '👧' },
+  '父妹女': { chinese: '表姊/表妹', taiwanese: 'Piáu-tsí / Piáu-muē', english: 'Cousin (Father\'s Sister\'s Daughter)', emoji: '👧' },
+  '母兄子': { chinese: '表哥/表弟', taiwanese: 'Piáu-hiann / Piáu-tī', english: 'Cousin (Mother\'s Brother\'s Son)', emoji: '👦' },
+  '母弟子': { chinese: '表哥/表弟', taiwanese: 'Piáu-hiann / Piáu-tī', english: 'Cousin (Mother\'s Brother\'s Son)', emoji: '👦' },
+  '母兄女': { chinese: '表姊/表妹', taiwanese: 'Piáu-tsí / Piáu-muē', english: 'Cousin (Mother\'s Brother\'s Daughter)', emoji: '👧' },
+  '母弟女': { chinese: '表姊/表妹', taiwanese: 'Piáu-tsí / Piáu-muē', english: 'Cousin (Mother\'s Brother\'s Daughter)', emoji: '👧' },
+  '母姊子': { chinese: '表哥/表弟', taiwanese: 'Piáu-hiann / Piáu-tī', english: 'Cousin (Mother\'s Sister\'s Son)', emoji: '👦' },
+  '母妹子': { chinese: '表哥/表弟', taiwanese: 'Piáu-hiann / Piáu-tī', english: 'Cousin (Mother\'s Sister\'s Son)', emoji: '👦' },
+  '母姊女': { chinese: '表姊/表妹', taiwanese: 'Piáu-tsí / Piáu-muē', english: 'Cousin (Mother\'s Sister\'s Daughter)', emoji: '👧' },
+  '母妹女': { chinese: '表姊/表妹', taiwanese: 'Piáu-tsí / Piáu-muē', english: 'Cousin (Mother\'s Sister\'s Daughter)', emoji: '👧' },
+
+  // === Cousin's Spouses ===
+  '父兄子配': { chinese: '堂嫂/堂弟媳', taiwanese: 'Tông-só / Tông-tī-sin-pū', english: 'Paternal Male Cousin\'s Spouse', emoji: '👩' },
+  '父兄女配': { chinese: '堂姊夫/堂妹夫', taiwanese: 'Tông-tsí-hu / Tông-muē-hu', english: 'Paternal Female Cousin\'s Spouse', emoji: '👨' },
+  '父弟子配': { chinese: '堂嫂/堂弟媳', taiwanese: 'Tông-só / Tông-tī-sin-pū', english: 'Paternal Male Cousin\'s Spouse', emoji: '👩' },
+  '父弟女配': { chinese: '堂姊夫/堂妹夫', taiwanese: 'Tông-tsí-hu / Tông-muē-hu', english: 'Paternal Female Cousin\'s Spouse', emoji: '👨' },
+  '母姊子配': { chinese: '表嫂/表弟媳', taiwanese: 'Piáu-só / Piáu-tī-sin-pū', english: 'Maternal Cousin\'s Spouse', emoji: '👩' },
+  '母兄子配': { chinese: '表嫂/表弟媳', taiwanese: 'Piáu-só / Piáu-tī-sin-pū', english: 'Maternal Cousin\'s Spouse', emoji: '👩' },
+  '母兄女配': { chinese: '表姊夫/表妹夫', taiwanese: 'Piáu-tsí-hu / Piáu-muē-hu', english: 'Maternal Cousin\'s Spouse', emoji: '👨' },
+
+  // === Cousin's Children ===
+  '父兄子子': { chinese: '堂姪', taiwanese: 'Tông-ti̍t', english: 'Paternal Cousin\'s Son', emoji: '👦' },
+  '父兄子女': { chinese: '堂姪女', taiwanese: 'Tông-ti̍t-lú', english: 'Paternal Cousin\'s Daughter', emoji: '👧' },
+  '母姊子子': { chinese: '表姪', taiwanese: 'Piáu-ti̍t', english: 'Maternal Cousin\'s Son', emoji: '👦' },
+  '母姊子女': { chinese: '表姪女', taiwanese: 'Piáu-ti̍t-lú', english: 'Maternal Cousin\'s Daughter', emoji: '👧' },
+
+  // === Children's Spouses ===
+  '子配': { chinese: '媳婦', taiwanese: 'Sin-pū', english: 'Son\'s Spouse (Daughter-in-law)', emoji: '👰' },
+  '女配': { chinese: '女婿', taiwanese: 'Kiánn-sài', english: 'Daughter\'s Spouse (Son-in-law)', emoji: '🤵' },
+
+  // === Grandchildren ===
+  '子子': { chinese: '孫子', taiwanese: 'Sun-á', english: 'Grandson (Son\'s Son)', emoji: '👶' },
+  '子女': { chinese: '孫女', taiwanese: 'Sun-lú', english: 'Granddaughter (Son\'s Daughter)', emoji: '👶' },
+  '女子': { chinese: '外孫', taiwanese: 'Guē-sun', english: 'Grandson (Daughter\'s Son)', emoji: '👶' },
+  '女女': { chinese: '外孫女', taiwanese: 'Guē-sun-lú', english: 'Granddaughter (Daughter\'s Daughter)', emoji: '👶' },
+
+  // === Great-grandchildren ===
+  '子子子': { chinese: '曾孫', taiwanese: 'Tsîng-sun', english: 'Great-grandson', emoji: '👶' },
+  '子子女': { chinese: '曾孫女', taiwanese: 'Tsîng-sun-lú', english: 'Great-granddaughter', emoji: '👶' },
+  '女子子': { chinese: '外曾孫', taiwanese: 'Guā-tsîng-sun', english: 'Great-grandson (Daughter\'s line)', emoji: '👶' },
+  '女子女': { chinese: '外曾孫女', taiwanese: 'Guā-tsîng-sun-lú', english: 'Great-granddaughter (Daughter\'s line)', emoji: '👶' },
+  '子子子子': { chinese: '玄孫', taiwanese: 'Hiân-sun', english: 'Great-great-grandson', emoji: '👶' },
+  '子子子女': { chinese: '玄孫女', taiwanese: 'Hiân-sun-lú', english: 'Great-great-granddaughter', emoji: '👶' },
+
+  // === Siblings' Children ===
+  '兄子': { chinese: '姪子', taiwanese: 'Ti̍t-á', english: 'Nephew (Elder Brother\'s Son)', emoji: '👦' },
+  '兄女': { chinese: '姪女', taiwanese: 'Ti̍t-lú', english: 'Niece (Elder Brother\'s Daughter)', emoji: '👧' },
+  '弟子': { chinese: '姪子', taiwanese: 'Ti̍t-á', english: 'Nephew (Younger Brother\'s Son)', emoji: '👦' },
+  '弟女': { chinese: '姪女', taiwanese: 'Ti̍t-lú', english: 'Niece (Younger Brother\'s Daughter)', emoji: '👧' },
+  '姊子': { chinese: '外甥', taiwanese: 'Guē-sing', english: 'Nephew (Elder Sister\'s Son)', emoji: '👦' },
+  '姊女': { chinese: '外甥女', taiwanese: 'Guē-sing-lú', english: 'Niece (Elder Sister\'s Daughter)', emoji: '👧' },
+  '妹子': { chinese: '外甥', taiwanese: 'Guē-sing', english: 'Nephew (Younger Sister\'s Son)', emoji: '👦' },
+  '妹女': { chinese: '外甥女', taiwanese: 'Guē-sing-lú', english: 'Niece (Younger Sister\'s Daughter)', emoji: '👧' },
+
+  // === Siblings' Grandchildren ===
+  '兄子子': { chinese: '姪孫', taiwanese: 'Ti̍t-sun', english: 'Brother\'s Grandson', emoji: '👶' },
+  '兄子女': { chinese: '姪孫女', taiwanese: 'Ti̍t-sun-lú', english: 'Brother\'s Granddaughter', emoji: '👶' },
+  '姊子子': { chinese: '外甥孫', taiwanese: 'Guē-sing-sun', english: 'Sister\'s Grandson', emoji: '👶' },
+  '姊子女': { chinese: '外甥孫女', taiwanese: 'Guē-sing-sun-lú', english: 'Sister\'s Granddaughter', emoji: '👶' },
+
+  // === Siblings' Spouses ===
+  '兄配': { chinese: '嫂嫂', taiwanese: 'Só-só', english: 'Elder Brother\'s Spouse', emoji: '👩' },
+  '弟配': { chinese: '弟媳', taiwanese: 'Tī-sin-pū', english: 'Younger Brother\'s Spouse', emoji: '👩' },
+  '姊配': { chinese: '姊夫', taiwanese: 'Tsí-hu', english: 'Elder Sister\'s Spouse', emoji: '👨' },
+  '妹配': { chinese: '妹夫', taiwanese: 'Muē-hu', english: 'Younger Sister\'s Spouse', emoji: '👨' },
+
+  // === Spouse's Family ===
+  '配父': { chinese: '公公/岳父', taiwanese: 'Ta-kuann / Tiūnn-lâng-kong', english: 'Spouse\'s Father', emoji: '👴' },
+  '配母': { chinese: '婆婆/岳母', taiwanese: 'Ta-ke / Tiūnn-lâng-má', english: 'Spouse\'s Mother', emoji: '👵' },
+  '配兄': { chinese: '大伯/大舅子', taiwanese: 'Tāi-peh / Tāi-kū-á', english: 'Spouse\'s Elder Brother', emoji: '👨' },
+  '配弟': { chinese: '小叔/小舅子', taiwanese: 'Sió-tsik / Sió-kū-á', english: 'Spouse\'s Younger Brother', emoji: '👨' },
+  '配姊': { chinese: '大姑/大姨子', taiwanese: 'Tāi-koo / Tāi-î-á', english: 'Spouse\'s Elder Sister', emoji: '👩' },
+  '配妹': { chinese: '小姑/小姨子', taiwanese: 'Sió-koo / Sió-î-á', english: 'Spouse\'s Younger Sister', emoji: '👩' },
+
+  // === Spouse's Extended Family ===
+  '配父父': { chinese: '公公的爸爸/岳父的爸爸', taiwanese: 'Ta-kuann ê pa-pa', english: 'Spouse\'s Paternal Grandfather', emoji: '👴' },
+  '配父母': { chinese: '公公的媽媽/岳父的媽媽', taiwanese: 'Ta-kuann ê ma-ma', english: 'Spouse\'s Paternal Grandmother', emoji: '👵' },
+  '配母父': { chinese: '婆婆的爸爸/岳母的爸爸', taiwanese: 'Ta-ke ê pa-pa', english: 'Spouse\'s Maternal Grandfather', emoji: '👴' },
+  '配母母': { chinese: '婆婆的媽媽/岳母的媽媽', taiwanese: 'Ta-ke ê ma-ma', english: 'Spouse\'s Maternal Grandmother', emoji: '👵' },
+  '配兄配': { chinese: '大伯的配偶/大舅子的配偶', taiwanese: 'Tāi-peh ê phè-ngóo', english: 'Spouse\'s Elder Brother\'s Spouse', emoji: '💑' },
+  '配弟配': { chinese: '小叔的配偶/小舅子的配偶', taiwanese: 'Sió-tsik ê phè-ngóo', english: 'Spouse\'s Younger Brother\'s Spouse', emoji: '💑' },
+  '配姊配': { chinese: '大姑的配偶/大姨子的配偶', taiwanese: 'Tāi-koo ê phè-ngóo', english: 'Spouse\'s Elder Sister\'s Spouse', emoji: '💑' },
+  '配妹配': { chinese: '小姑的配偶/小姨子的配偶', taiwanese: 'Sió-koo ê phè-ngóo', english: 'Spouse\'s Younger Sister\'s Spouse', emoji: '💑' },
+
+  // === Parents' Siblings' Spouses' Family ===
+  '父兄配父': { chinese: '伯母的爸爸', taiwanese: 'A-ḿ ê pa-pa', english: 'Father\'s Elder Brother\'s Spouse\'s Father', emoji: '👴' },
+  '父兄配母': { chinese: '伯母的媽媽', taiwanese: 'A-ḿ ê ma-ma', english: 'Father\'s Elder Brother\'s Spouse\'s Mother', emoji: '👵' },
+  '父弟配父': { chinese: '嬸嬸的爸爸', taiwanese: 'A-tsím ê pa-pa', english: 'Father\'s Younger Brother\'s Spouse\'s Father', emoji: '👴' },
+  '父弟配母': { chinese: '嬸嬸的媽媽', taiwanese: 'A-tsím ê ma-ma', english: 'Father\'s Younger Brother\'s Spouse\'s Mother', emoji: '👵' },
+  '父姊配父': { chinese: '姑丈的爸爸', taiwanese: 'Koo-tiūnn ê pa-pa', english: 'Father\'s Elder Sister\'s Spouse\'s Father', emoji: '👴' },
+  '父姊配母': { chinese: '姑丈的媽媽', taiwanese: 'Koo-tiūnn ê ma-ma', english: 'Father\'s Elder Sister\'s Spouse\'s Mother', emoji: '👵' },
+  '父妹配父': { chinese: '姑丈的爸爸', taiwanese: 'Koo-tiūnn ê pa-pa', english: 'Father\'s Younger Sister\'s Spouse\'s Father', emoji: '👴' },
+  '父妹配母': { chinese: '姑丈的媽媽', taiwanese: 'Koo-tiūnn ê ma-ma', english: 'Father\'s Younger Sister\'s Spouse\'s Mother', emoji: '👵' },
+  '母兄配父': { chinese: '舅媽的爸爸', taiwanese: 'Kū-ḿ ê pa-pa', english: 'Mother\'s Elder Brother\'s Spouse\'s Father', emoji: '👴' },
+  '母兄配母': { chinese: '舅媽的媽媽', taiwanese: 'Kū-ḿ ê ma-ma', english: 'Mother\'s Elder Brother\'s Spouse\'s Mother', emoji: '👵' },
+  '母弟配父': { chinese: '舅媽的爸爸', taiwanese: 'Kū-ḿ ê pa-pa', english: 'Mother\'s Younger Brother\'s Spouse\'s Father', emoji: '👴' },
+  '母弟配母': { chinese: '舅媽的媽媽', taiwanese: 'Kū-ḿ ê ma-ma', english: 'Mother\'s Younger Brother\'s Spouse\'s Mother', emoji: '👵' },
+  '母姊配父': { chinese: '姨丈的爸爸', taiwanese: 'Î-tiūnn ê pa-pa', english: 'Mother\'s Elder Sister\'s Spouse\'s Father', emoji: '👴' },
+  '母姊配母': { chinese: '姨丈的媽媽', taiwanese: 'Î-tiūnn ê ma-ma', english: 'Mother\'s Elder Sister\'s Spouse\'s Mother', emoji: '👵' },
+  '母妹配父': { chinese: '姨丈的爸爸', taiwanese: 'Î-tiūnn ê pa-pa', english: 'Mother\'s Younger Sister\'s Spouse\'s Father', emoji: '👴' },
+  '母妹配母': { chinese: '姨丈的媽媽', taiwanese: 'Î-tiūnn ê ma-ma', english: 'Mother\'s Younger Sister\'s Spouse\'s Mother', emoji: '👵' },
+
+  // === Siblings' Spouses' Family ===
+  '兄配父': { chinese: '嫂嫂的爸爸', taiwanese: 'Só-só ê pa-pa', english: 'Elder Brother\'s Spouse\'s Father', emoji: '👴' },
+  '兄配母': { chinese: '嫂嫂的媽媽', taiwanese: 'Só-só ê ma-ma', english: 'Elder Brother\'s Spouse\'s Mother', emoji: '👵' },
+  '弟配父': { chinese: '弟媳的爸爸', taiwanese: 'Tī-sin-pū ê pa-pa', english: 'Younger Brother\'s Spouse\'s Father', emoji: '👴' },
+  '弟配母': { chinese: '弟媳的媽媽', taiwanese: 'Tī-sin-pū ê ma-ma', english: 'Younger Brother\'s Spouse\'s Mother', emoji: '👵' },
+  '姊配父': { chinese: '姊夫的爸爸', taiwanese: 'Tsí-hu ê pa-pa', english: 'Elder Sister\'s Spouse\'s Father', emoji: '👴' },
+  '姊配母': { chinese: '姊夫的媽媽', taiwanese: 'Tsí-hu ê ma-ma', english: 'Elder Sister\'s Spouse\'s Mother', emoji: '👵' },
+  '妹配父': { chinese: '妹夫的爸爸', taiwanese: 'Muē-hu ê pa-pa', english: 'Younger Sister\'s Spouse\'s Father', emoji: '👴' },
+  '妹配母': { chinese: '妹夫的媽媽', taiwanese: 'Muē-hu ê ma-ma', english: 'Younger Sister\'s Spouse\'s Mother', emoji: '👵' },
+
+  // === Children's Spouses' Family ===
+  '子配父': { chinese: '親家公', taiwanese: 'Tshin-ke-kong', english: 'Son\'s Spouse\'s Father', emoji: '👴' },
+  '子配母': { chinese: '親家母', taiwanese: 'Tshin-ke-bú', english: 'Son\'s Spouse\'s Mother', emoji: '👵' },
+  '子配兄': { chinese: '媳婦的哥哥', taiwanese: 'Sin-pū ê ko-ko', english: 'Son\'s Spouse\'s Elder Brother', emoji: '👨' },
+  '子配弟': { chinese: '媳婦的弟弟', taiwanese: 'Sin-pū ê tī-tī', english: 'Son\'s Spouse\'s Younger Brother', emoji: '👨' },
+  '子配姊': { chinese: '媳婦的姊姊', taiwanese: 'Sin-pū ê tsí-tsí', english: 'Son\'s Spouse\'s Elder Sister', emoji: '👩' },
+  '子配妹': { chinese: '媳婦的妹妹', taiwanese: 'Sin-pū ê muē-muē', english: 'Son\'s Spouse\'s Younger Sister', emoji: '👩' },
+  '女配父': { chinese: '親家公', taiwanese: 'Tshin-ke-kong', english: 'Daughter\'s Spouse\'s Father', emoji: '👴' },
+  '女配母': { chinese: '親家母', taiwanese: 'Tshin-ke-bú', english: 'Daughter\'s Spouse\'s Mother', emoji: '👵' },
+  '女配兄': { chinese: '女婿的哥哥', taiwanese: 'Kiánn-sài ê ko-ko', english: 'Daughter\'s Spouse\'s Elder Brother', emoji: '👨' },
+  '女配弟': { chinese: '女婿的弟弟', taiwanese: 'Kiánn-sài ê tī-tī', english: 'Daughter\'s Spouse\'s Younger Brother', emoji: '👨' },
+  '女配姊': { chinese: '女婿的姊姊', taiwanese: 'Kiánn-sài ê tsí-tsí', english: 'Daughter\'s Spouse\'s Elder Sister', emoji: '👩' },
+  '女配妹': { chinese: '女婿的妹妹', taiwanese: 'Kiánn-sài ê muē-muē', english: 'Daughter\'s Spouse\'s Younger Sister', emoji: '👩' },
+
+  // === Grandchildren's Spouses ===
+  '子子配': { chinese: '孫媳婦', taiwanese: 'Sun-sin-pū', english: 'Grandson\'s Spouse', emoji: '👰' },
+  '子女配': { chinese: '孫女婿', taiwanese: 'Sun-lú-sài', english: 'Granddaughter\'s Spouse', emoji: '🤵' },
+  '女子配': { chinese: '外孫媳婦', taiwanese: 'Guē-sun-sin-pū', english: 'Daughter\'s Grandson\'s Spouse', emoji: '👰' },
+  '女女配': { chinese: '外孫女婿', taiwanese: 'Guē-sun-lú-sài', english: 'Daughter\'s Granddaughter\'s Spouse', emoji: '🤵' },
+
+  // === Nieces and Nephews' Spouses ===
+  '兄子配': { chinese: '姪媳婦', taiwanese: 'Ti̍t-sin-pū', english: 'Nephew\'s Spouse (Brother\'s Son)', emoji: '👰' },
+  '兄女配': { chinese: '姪女婿', taiwanese: 'Ti̍t-lú-sài', english: 'Niece\'s Spouse (Brother\'s Daughter)', emoji: '🤵' },
+  '弟子配': { chinese: '姪媳婦', taiwanese: 'Ti̍t-sin-pū', english: 'Nephew\'s Spouse (Brother\'s Son)', emoji: '👰' },
+  '弟女配': { chinese: '姪女婿', taiwanese: 'Ti̍t-lú-sài', english: 'Niece\'s Spouse (Brother\'s Daughter)', emoji: '🤵' },
+  '姊子配': { chinese: '外甥媳婦', taiwanese: 'Guē-sing-sin-pū', english: 'Nephew\'s Spouse (Sister\'s Son)', emoji: '👰' },
+  '姊女配': { chinese: '外甥女婿', taiwanese: 'Guē-sing-lú-sài', english: 'Niece\'s Spouse (Sister\'s Daughter)', emoji: '🤵' },
+  '妹子配': { chinese: '外甥媳婦', taiwanese: 'Guē-sing-sin-pū', english: 'Nephew\'s Spouse (Sister\'s Son)', emoji: '👰' },
+  '妹女配': { chinese: '外甥女婿', taiwanese: 'Guē-sing-lú-sài', english: 'Niece\'s Spouse (Sister\'s Daughter)', emoji: '🤵' },
+
+  // === Distant Relations ===
+  '父父兄子': { chinese: '堂伯/堂叔', taiwanese: 'Tông-peh / Tông-tsik', english: 'Father\'s Cousin', emoji: '👨' },
+  '父父弟子': { chinese: '堂伯/堂叔', taiwanese: 'Tông-peh / Tông-tsik', english: 'Father\'s Cousin', emoji: '👨' },
+  '母母姊女': { chinese: '表姨', taiwanese: 'Piáu-î', english: 'Mother\'s Cousin', emoji: '👩' },
+};
+
+const buttons = [
+  { key: '父', label: '父', subLabel: 'Father', color: 'from-blue-500 to-blue-600', icon: '👨' },
+  { key: '母', label: '母', subLabel: 'Mother', color: 'from-pink-500 to-pink-600', icon: '👩' },
+  { key: '兄', label: '兄', subLabel: 'E.Bro', color: 'from-cyan-500 to-cyan-600', icon: '👦' },
+  { key: '弟', label: '弟', subLabel: 'Y.Bro', color: 'from-teal-500 to-teal-600', icon: '👦' },
+  { key: '姊', label: '姊', subLabel: 'E.Sis', color: 'from-purple-500 to-purple-600', icon: '👧' },
+  { key: '妹', label: '妹', subLabel: 'Y.Sis', color: 'from-fuchsia-500 to-fuchsia-600', icon: '👧' },
+  { key: '配', label: '配', subLabel: 'Spouse', color: 'from-rose-400 via-orange-400 to-yellow-400', icon: '💑' },
+  { key: '子', label: '子', subLabel: 'Son', color: 'from-emerald-500 to-emerald-600', icon: '👦' },
+  { key: '女', label: '女', subLabel: 'Daughter', color: 'from-amber-500 to-amber-600', icon: '👧' },
+];
+
+const FloatingEmoji = ({ emoji, style }) => (
+  <div className="absolute text-4xl opacity-10 pointer-events-none animate-float" style={style}>
+    {emoji}
+  </div>
+);
+
+function App() {
+  const [mode, setMode] = useState('calculate');
+  const [path, setPath] = useState('');
+  const [result, setResult] = useState(null);
+  const [speaking, setSpeaking] = useState(false);
+  const [showConfetti, setShowConfetti] = useState(false);
+  const [bounceButton, setBounceButton] = useState(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState([]);
+
+  const floatingEmojis = ['👨‍👩‍👧‍👦', '👴', '👵', '👶', '💕', '🏠', '🎊', '✨', '🏳️‍🌈'];
+
+  const searchIndex = useMemo(() => {
+    return Object.entries(relationshipData).map(([pathKey, data]) => ({
+      path: pathKey,
+      chinese: data.chinese,
+      taiwanese: data.taiwanese,
+      english: data.english,
+      emoji: data.emoji,
+      searchText: `${data.chinese} ${data.taiwanese} ${data.english}`.toLowerCase()
+    }));
+  }, []);
+
+  const speak = useCallback((text, lang = 'zh-TW') => {
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = lang;
+      utterance.rate = lang === 'en-US' ? 0.9 : 0.85;
+      utterance.pitch = 1.1;
+      utterance.onstart = () => setSpeaking(true);
+      utterance.onend = () => setSpeaking(false);
+      utterance.onerror = () => setSpeaking(false);
+      window.speechSynthesis.speak(utterance);
+    }
+  }, []);
+
+  const speakChinese = useCallback(() => {
+    if (result) speak(result.chinese, 'zh-TW');
+  }, [result, speak]);
+
+  const speakTaiwanese = useCallback(() => {
+    if (result) {
+      const taiwanese = result.taiwanese.split('/')[0].trim();
+      speak(taiwanese, 'zh-TW');
+    }
+  }, [result, speak]);
+
+  const speakEnglish = useCallback(() => {
+    if (result) speak(result.english, 'en-US');
+  }, [result, speak]);
+
+  const handleButtonClick = (key) => {
+    setBounceButton(key);
+    setTimeout(() => setBounceButton(null), 200);
+    const newPath = path + key;
+    setPath(newPath);
+    if (relationshipData[newPath]) {
+      setResult(relationshipData[newPath]);
+      speak(relationshipData[newPath].chinese, 'zh-TW');
+      setShowConfetti(true);
+      setTimeout(() => setShowConfetti(false), 1500);
+    } else {
+      setResult(null);
+    }
+  };
+
+  const handleClear = () => {
+    setPath('');
+    setResult(null);
+    window.speechSynthesis.cancel();
+    setSpeaking(false);
+  };
+
+  const handleBackspace = () => {
+    const newPath = path.slice(0, -1);
+    setPath(newPath);
+    if (newPath && relationshipData[newPath]) {
+      setResult(relationshipData[newPath]);
+    } else {
+      setResult(null);
+    }
+  };
+
+  const handleSearch = (query) => {
+    setSearchQuery(query);
+    if (query.trim() === '') {
+      setSearchResults([]);
+      return;
+    }
+    const lowerQuery = query.toLowerCase();
+    const results = searchIndex.filter(item => 
+      item.searchText.includes(lowerQuery) ||
+      item.chinese.includes(query) ||
+      item.path.includes(query)
+    ).slice(0, 10);
+    setSearchResults(results);
+  };
+
+  const handleSelectSearchResult = (item) => {
+    setPath(item.path);
+    setResult(relationshipData[item.path]);
+    speak(item.chinese, 'zh-TW');
+    setShowConfetti(true);
+    setTimeout(() => setShowConfetti(false), 1500);
+    setSearchQuery('');
+    setSearchResults([]);
+    setMode('calculate');
+  };
+
+  const formatPathFormula = (pathStr, resultText = null) => {
+    if (!pathStr) return null;
+    const chars = pathStr.split('');
+    return (
+      <div className="flex items-center justify-center gap-1 flex-wrap text-2xl font-bold">
+        {chars.map((char, i) => (
+          <React.Fragment key={i}>
+            {i > 0 && <span className="text-orange-400 mx-1">+</span>}
+            <span className="bg-white px-3 py-1 rounded-xl shadow-md text-gray-700">{char}</span>
+          </React.Fragment>
+        ))}
+        <span className="text-orange-400 mx-2">=</span>
+        {resultText ? (
+          <span className="bg-gradient-to-r from-red-500 to-orange-500 text-white px-4 py-1 rounded-xl shadow-lg">
+            {resultText}
+          </span>
+        ) : (
+          <span className="bg-gray-200 text-gray-400 px-4 py-1 rounded-xl">？</span>
+        )}
+      </div>
+    );
+  };
+
+  const formatSearchPathFormula = (pathStr) => {
+    if (!pathStr) return null;
+    return (
+      <div className="flex items-center gap-1 flex-wrap text-sm">
+        {pathStr.split('').map((char, i) => (
+          <React.Fragment key={i}>
+            {i > 0 && <span className="text-purple-300 mx-0.5">+</span>}
+            <span className="bg-purple-100 text-purple-700 px-2 py-0.5 rounded-lg font-medium">{char}</span>
+          </React.Fragment>
+        ))}
+      </div>
+    );
+  };
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-orange-100 via-red-50 to-yellow-100 p-3 overflow-hidden relative">
+      {floatingEmojis.map((emoji, i) => (
+        <FloatingEmoji key={i} emoji={emoji} style={{
+          top: `${(i * 11) % 100}%`,
+          left: `${(i * 13) % 100}%`,
+          animationDelay: `${i * 0.5}s`,
+          animationDuration: `${15 + (i % 5) * 2}s`
+        }} />
+      ))}
+
+      {showConfetti && (
+        <div className="fixed inset-0 pointer-events-none z-50">
+          {[...Array(20)].map((_, i) => (
+            <div key={i} className="absolute text-2xl animate-confetti" style={{
+              left: `${(i * 5) % 100}%`,
+              animationDelay: `${(i % 5) * 0.1}s`,
+            }}>
+              {['🎉', '✨', '🎊', '💫', '⭐', '🏳️‍🌈'][i % 6]}
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="max-w-md mx-auto relative z-10">
+        <div className="text-center mb-4">
+          <div className="inline-block animate-bounce-slow">
+            <span className="text-5xl">👨‍👩‍👧‍👦</span>
+          </div>
+          <h1 className="text-2xl font-bold bg-gradient-to-r from-red-600 via-orange-500 to-yellow-500 bg-clip-text text-transparent mt-2">
+            親戚稱呼計算機
+          </h1>
+          <p className="text-sm text-orange-600 font-medium">Family Relationship Calculator</p>
+          <p className="text-xs text-gray-500 mt-1">
+            收錄 {Object.keys(relationshipData).length}+ 種親戚關係！
+            <span className="ml-1">🏳️‍🌈 支援所有家庭</span>
+          </p>
+        </div>
+
+        <div className="flex gap-2 mb-4">
+          <button
+            onClick={() => setMode('calculate')}
+            className={`flex-1 py-3 rounded-2xl font-bold transition-all flex items-center justify-center gap-2 ${
+              mode === 'calculate'
+                ? 'bg-gradient-to-r from-orange-500 to-red-500 text-white shadow-lg'
+                : 'bg-white/80 text-gray-600 hover:bg-white'
+            }`}
+          >
+            <span>🧮</span> 計算模式
+          </button>
+          <button
+            onClick={() => setMode('search')}
+            className={`flex-1 py-3 rounded-2xl font-bold transition-all flex items-center justify-center gap-2 ${
+              mode === 'search'
+                ? 'bg-gradient-to-r from-purple-500 to-indigo-500 text-white shadow-lg'
+                : 'bg-white/80 text-gray-600 hover:bg-white'
+            }`}
+          >
+            <span>🔍</span> 反向查詢
+          </button>
+        </div>
+
+        {mode === 'search' ? (
+          <div className="bg-white/90 backdrop-blur-sm rounded-3xl shadow-xl p-4 mb-4 border-2 border-purple-200">
+            <div className="relative mb-4">
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => handleSearch(e.target.value)}
+                placeholder="輸入稱呼，如：配偶、舅舅、spouse..."
+                className="w-full px-4 py-3 pl-12 rounded-2xl border-2 border-purple-200 focus:border-purple-400 focus:outline-none text-lg"
+              />
+              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-2xl">🔍</span>
+            </div>
+
+            {searchQuery && searchResults.length === 0 && (
+              <div className="text-center py-8 text-gray-400">
+                <span className="text-5xl block mb-2">🤷</span>
+                <p>找不到「{searchQuery}」相關的稱呼</p>
+              </div>
+            )}
+
+            {searchResults.length > 0 && (
+              <div className="space-y-2 max-h-[400px] overflow-y-auto">
+                {searchResults.map((item, index) => (
+                  <button
+                    key={index}
+                    onClick={() => handleSelectSearchResult(item)}
+                    className="w-full p-4 bg-gradient-to-r from-purple-50 to-indigo-50 hover:from-purple-100 hover:to-indigo-100 rounded-2xl text-left transition-all hover:shadow-md border border-purple-100"
+                  >
+                    <div className="flex items-center gap-3">
+                      <span className="text-4xl">{item.emoji}</span>
+                      <div className="flex-1">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xl font-bold text-purple-700">{item.chinese}</span>
+                          <span className="text-sm text-gray-500">{item.english}</span>
+                        </div>
+                        <p className="text-sm text-purple-500 mt-0.5">🗣️ {item.taiwanese}</p>
+                        <div className="mt-2">{formatSearchPathFormula(item.path)}</div>
+                      </div>
+                      <span className="text-2xl text-purple-300">▶</span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {!searchQuery && (
+              <div className="text-center py-6">
+                <span className="text-6xl block mb-3">💭</span>
+                <p className="text-gray-500 mb-4">輸入想查詢的稱呼</p>
+                <div className="flex flex-wrap gap-2 justify-center">
+                  {['配偶', '舅舅', '姑姑', '表哥', '親家', '外孫'].map((term) => (
+                    <button
+                      key={term}
+                      onClick={() => handleSearch(term)}
+                      className="px-3 py-1.5 bg-purple-100 hover:bg-purple-200 rounded-full text-purple-700 text-sm font-medium transition-all"
+                    >
+                      {term}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        ) : (
+          <>
+            <div className="bg-white/90 backdrop-blur-sm rounded-3xl shadow-xl p-4 mb-4 border-2 border-orange-200">
+              <div className="bg-gradient-to-r from-orange-50 to-yellow-50 rounded-2xl p-4 mb-3 min-h-[80px] flex items-center justify-center border border-orange-100">
+                {path ? formatPathFormula(path, result?.chinese) : (
+                  <div className="text-center">
+                    <p className="text-gray-400 text-lg">🧮 點擊下方按鈕開始計算</p>
+                    <p className="text-gray-300 text-sm mt-1">例如：父 + 兄 = 伯父</p>
+                  </div>
+                )}
+              </div>
+
+              <div 
+                className={`rounded-2xl p-5 min-h-[160px] flex items-center justify-center transition-all duration-500 ${
+                  result 
+                    ? 'bg-gradient-to-br from-red-400 via-orange-400 to-yellow-400 shadow-lg' 
+                    : 'bg-gray-50 border-2 border-dashed border-gray-200'
+                }`}
+              >
+                {result ? (
+                  <div className="text-center text-white">
+                    <div className="text-6xl mb-3 animate-bounce-slow">{result.emoji}</div>
+                    <div className="flex items-center justify-center gap-2 mb-3">
+                      <span className="text-4xl font-black drop-shadow-lg">{result.chinese}</span>
+                    </div>
+                    
+                    <div className="flex justify-center gap-2 mb-3">
+                      <button 
+                        onClick={speakChinese}
+                        className={`px-3 py-2 rounded-xl font-bold transition-all flex items-center gap-1 ${
+                          speaking ? 'bg-white text-orange-500 animate-pulse' : 'bg-white/30 text-white hover:bg-white/50'
+                        }`}
+                      >
+                        <span>🔊</span> 中文
+                      </button>
+                      <button 
+                        onClick={speakTaiwanese}
+                        className={`px-3 py-2 rounded-xl font-bold transition-all flex items-center gap-1 ${
+                          speaking ? 'bg-white text-orange-500 animate-pulse' : 'bg-white/30 text-white hover:bg-white/50'
+                        }`}
+                      >
+                        <span>🔊</span> 台語
+                      </button>
+                      <button 
+                        onClick={speakEnglish}
+                        className={`px-3 py-2 rounded-xl font-bold transition-all flex items-center gap-1 ${
+                          speaking ? 'bg-white text-orange-500 animate-pulse' : 'bg-white/30 text-white hover:bg-white/50'
+                        }`}
+                      >
+                        <span>🔊</span> English
+                      </button>
+                    </div>
+
+                    <p className="text-base font-medium text-white/90 mb-1">🗣️ {result.taiwanese}</p>
+                    <p className="text-sm text-white/80">🇬🇧 {result.english}</p>
+                  </div>
+                ) : (
+                  <div className="text-center text-gray-400">
+                    <span className="text-5xl mb-2 block">🤔</span>
+                    <p className="text-sm">{path ? '繼續輸入或點退回修改' : '結果將顯示在這裡'}</p>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="bg-white/90 backdrop-blur-sm rounded-3xl shadow-xl p-4 mb-4 border-2 border-orange-200">
+              <div className="grid grid-cols-3 gap-2 mb-3">
+                {buttons.map((btn) => (
+                  <button
+                    key={btn.key}
+                    onClick={() => handleButtonClick(btn.key)}
+                    className={`aspect-square bg-gradient-to-br ${btn.color} hover:brightness-110 active:brightness-90 text-white rounded-2xl shadow-lg hover:shadow-xl transition-all duration-200 flex flex-col items-center justify-center transform ${
+                      bounceButton === btn.key ? 'scale-90' : 'hover:scale-105'
+                    }`}
+                  >
+                    <span className="text-3xl mb-1">{btn.icon}</span>
+                    <span className="text-xl font-bold">{btn.label}</span>
+                    <span className="text-xs opacity-80">{btn.subLabel}</span>
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex gap-2">
+                <button
+                  onClick={handleBackspace}
+                  disabled={!path}
+                  className="flex-1 py-3.5 bg-gradient-to-r from-gray-200 to-gray-300 hover:from-gray-300 hover:to-gray-400 disabled:opacity-50 disabled:cursor-not-allowed rounded-2xl font-bold text-gray-700 transition-all flex items-center justify-center gap-2 shadow-md"
+                >
+                  <span>⬅️</span> 退回
+                </button>
+                <button
+                  onClick={handleClear}
+                  disabled={!path}
+                  className="flex-1 py-3.5 bg-gradient-to-r from-gray-700 to-gray-900 hover:from-gray-800 hover:to-black disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-2xl font-bold transition-all flex items-center justify-center gap-2 shadow-md"
+                >
+                  <span>🗑️</span> 清除
+                </button>
+              </div>
+            </div>
+
+            <div className="bg-white/80 backdrop-blur-sm rounded-2xl p-4 mb-4 border border-orange-100">
+              <p className="font-bold text-orange-700 mb-3 flex items-center gap-2">
+                <span>💡</span> 試試看這些：
+              </p>
+              <div className="grid grid-cols-2 gap-2 text-sm">
+                {[
+                  { path: '父兄', hint: '父 + 兄 = ?' },
+                  { path: '兄配', hint: '兄 + 配 = ?' },
+                  { path: '配父', hint: '配 + 父 = ?' },
+                  { path: '母弟配父', hint: '母+弟+配+父 = ?' },
+                ].map((example, i) => (
+                  <button
+                    key={i}
+                    onClick={() => {
+                      setPath(example.path);
+                      if (relationshipData[example.path]) {
+                        setResult(relationshipData[example.path]);
+                        speak(relationshipData[example.path].chinese, 'zh-TW');
+                        setShowConfetti(true);
+                        setTimeout(() => setShowConfetti(false), 1500);
+                      }
+                    }}
+                    className="bg-gradient-to-r from-orange-100 to-yellow-100 hover:from-orange-200 hover:to-yellow-200 rounded-xl py-2.5 px-3 text-orange-700 font-medium transition-all hover:shadow-md text-center"
+                  >
+                    {example.hint}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </>
+        )}
+
+        <div className="bg-white/60 backdrop-blur-sm rounded-2xl p-4 text-sm text-gray-600 border border-orange-100">
+          <p className="font-bold text-orange-700 mb-2 flex items-center gap-2">
+            <span>📖</span> 使用說明
+          </p>
+          {mode === 'calculate' ? (
+            <ul className="space-y-1.5 text-xs">
+              <li className="flex items-start gap-2"><span>1️⃣</span><span>從「我」的角度開始，依序點擊關係</span></li>
+              <li className="flex items-start gap-2"><span>2️⃣</span><span>例：想知道「哥哥的配偶」→ 點「兄」+「配」</span></li>
+              <li className="flex items-start gap-2"><span>3️⃣</span><span>「配」= 配偶，適用於所有婚姻 🏳️‍🌈</span></li>
+              <li className="flex items-start gap-2"><span>4️⃣</span><span>找到結果後可選擇播放中文/台語/英文發音 🔊</span></li>
+            </ul>
+          ) : (
+            <ul className="space-y-1.5 text-xs">
+              <li className="flex items-start gap-2"><span>1️⃣</span><span>輸入你想查詢的稱呼（中文、台語、英文皆可）</span></li>
+              <li className="flex items-start gap-2"><span>2️⃣</span><span>例：輸入「配偶」、「spouse」、「親家」</span></li>
+              <li className="flex items-start gap-2"><span>3️⃣</span><span>點擊結果可以看到完整的關係公式</span></li>
+            </ul>
+          )}
+        </div>
+
+        <p className="text-center text-xs text-orange-400 mt-4 font-medium">
+          Made with 💕 for all families 🏳️‍🌈
+        </p>
+      </div>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+  </script>
+</body>
+</html>
